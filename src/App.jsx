@@ -81,7 +81,7 @@ export default function App() {
       <div className="barcodeCard"><div className="sectionLabel"><Barcode size={15}/> 1. バーコード</div><strong className="barcodeValue">{barcode||"バーコード待機中…"}</strong><small>JAN / EAN / UPC など</small></div>
       <div className="productCard"><div className="sectionLabel"><Search size={15}/> 2. 商品データベース</div>{lookupState==="loading"?<p>商品情報を検索中…</p>:product?<><strong className="productName">{product.name}</strong>{product.brand&&<span className="productBrand">{product.brand}</span>}<small>{product.source} · コード照合済み</small></>:lookupState==="notfound"?<p>コードは読み取れましたが、対応データベースに商品情報がありません。未登録の商品として扱います。</p>:<p>バーコードを読み取ると商品名を検索します。</p>}</div>
       <div className="shapeCard"><div className="sectionLabel"><PackageCheck size={15}/> 3. 実際の形・見た目</div>{recognized?detections.slice(0,4).map(d=><div className="shapeRow" key={d.id}><span>{d.name}</span><b>{Math.round(d.score*100)}%</b></div>):<p>カメラ内の形状を補助情報として検出します。</p>}{product&&<small className="supportNote">形状情報は商品名の補助確認用です。現時点では同一商品との一致を保証しません。</small>}</div>
-      <div className="notice"><CircleHelp size={16}/><p><b>データ対応について</b><br/>現在はOpen Food Facts（食品）とGoogle Books（ISBN書籍）を検索します。その他のJAN商品はバーコード番号を取得できますが、商品データベースの拡充が必要です。価格情報はまだ未接続です。</p></div>
+      <div className="notice"><CircleHelp size={16}/><p><b>データ対応について</b><br/>UPCitemdb、Open Food Facts、Open Beauty Facts、Open Products Facts、Open Pet Food Facts、Google Booksを順番に照合します。データベースに登録がない商品は商品名を断定しません。GS1 Japanの業務用商品データベースは別途利用条件の確認が必要です。価格情報はまだ未接続です。</p></div>
     </aside></section>
     <footer><span>AI PRODUCT SCANNER</span><span>バーコード優先 · 商品データ照合 · 形状は補助</span></footer>
   </main>;
