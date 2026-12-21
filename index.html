@@ -5,9 +5,38 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="theme-color" content="#10151d" />
     <title>AI Product Scanner</title>
+    <style>
+      #boot-status { color:#dbe7ee; background:#111a22; border:1px solid #34434e; border-radius:12px; padding:18px; margin:24px; font:14px/1.6 system-ui,sans-serif; }
+      #boot-status small { color:#9aabb7; display:block; margin-top:8px; white-space:pre-wrap; overflow-wrap:anywhere; }
+    </style>
+    <script>
+      (() => {
+        const showError = (label, detail) => {
+          const root = document.getElementById('root');
+          if (!root) return;
+          root.innerHTML = '';
+          const box = document.createElement('div');
+          box.id = 'boot-status';
+          const heading = document.createElement('strong');
+          heading.textContent = label;
+          const message = document.createElement('small');
+          message.textContent = String(detail || '詳細情報なし');
+          box.append(heading, message);
+          root.append(box);
+        };
+        window.addEventListener('error', (event) => {
+          showError('アプリの起動中にエラーが発生しました', event.message || event.filename || 'スクリプトを読み込めませんでした');
+        });
+        window.addEventListener('unhandledrejection', (event) => {
+          const reason = event.reason;
+          showError('アプリの初期化に失敗しました', reason?.stack || reason?.message || reason || '詳細情報なし');
+        });
+      })();
+    </script>
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root"><div id="boot-status">AI Product Scanner を読み込んでいます…<small>画面が切り替わらない場合は、起動エラーをここに表示します。</small></div></div>
+    <noscript>このアプリを使うには JavaScript を有効にしてください。</noscript>
     <script type="module" src="/src/main.jsx"></script>
   </body>
 </html>
