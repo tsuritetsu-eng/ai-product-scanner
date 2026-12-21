@@ -1,2 +1,37 @@
-# ai-product-scanner
-AI-powered real-time product recognition and price scanner
+# AI Product Scanner — Browser MVP
+
+ブラウザでカメラを起動し、映像内の一般物体をリアルタイム検出する試作品です。
+
+## 現在できること
+- ブラウザからカメラを起動・停止
+- TensorFlow.js + COCO-SSD による一般物体検出
+- 検出した物体の枠・クラス名・信頼度を映像に重ねて表示
+- 複数物体の同時検出
+- 架空の市場価格は表示しない
+
+## まだできないこと
+- すべての商品を固有の商品名・型番まで特定すること
+- JAN / QR / OCR / JIS情報の統合
+- 新品・中古の実市場価格取得
+- 商品の識別IDを保った高度な追跡
+- 価格ラベルの実商品へのAR固定
+
+## 起動方法
+Node.js 20 以降を推奨。
+
+```bash
+npm install
+npm run dev
+```
+
+表示されたURLを開き、カメラ権限を許可してください。
+カメラ利用には `localhost` または HTTPS が必要です。
+
+## 次の開発段階
+1. 検出結果に安定したトラッキングIDを付与
+2. OCR / JAN / EAN / QR読み取りを追加
+3. 商品候補を画像AIで特定
+4. サーバー側に価格検索APIを実装
+5. 新品・中古・成約価格を区別して表示
+
+APIキーなどの秘密情報はブラウザに置かず、Cloudflare Workers等のサーバー側に保存してください。
