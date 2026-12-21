@@ -2,7 +2,8 @@ import React, { useCallback, useEffect, useRef, useState } from "react";
 import * as cocoSsd from "@tensorflow-models/coco-ssd";
 import "@tensorflow/tfjs";
 import { BrowserMultiFormatReader } from "@zxing/browser";
-import { Camera, CameraOff, ScanEye, CircleHelp, Barcode, Search, PackageCheck } from "lucide-react";
+import { createWorker } from "tesseract.js";
+import { Camera, CameraOff, ScanEye, CircleHelp, Barcode, Search, PackageCheck, ScanText } from "lucide-react";
 import { lookupBarcode } from "./productLookup";
 
 const INTERESTING = new Set(["laptop","cell phone","keyboard","mouse","tv","remote","book","clock","bottle","cup","chair","couch","dining table","backpack","handbag","suitcase","bicycle","skateboard","microwave","oven","toaster"]);
@@ -12,19 +13,25 @@ const prettyName = name => NAMES[name] || name;
 export default function App() {
   const videoRef=useRef(null), canvasRef=useRef(null), streamRef=useRef(null), modelRef=useRef(null);
   const rafRef=useRef(null), busyRef=useRef(false), scanControlsRef=useRef(null), lastBarcodeRef=useRef("");
+  const ocrWorkerRef=useRef(null), ocrTimerRef=useRef(null), ocrBusyRef=useRef(false);
   const [cameraOn,setCameraOn]=useState(false), [modelReady,setModelReady]=useState(false);
   const [status,setStatus]=useState("認識モデルを読み込んでいます…"), [error,setError]=useState("");
   const [detections,setDetections]=useState([]), [fps,setFps]=useState(0);
   const [barcode,setBarcode]=useState(""), [product,setProduct]=useState(null), [lookupState,setLookupState]=useState("idle");
+  const [ocrText,setOcrText]=useState(""), [ocrStatus,setOcrStatus]=useState("OCR準備中…");
 
   useEffect(()=>{let active=true;(async()=>{try{modelRef.current=await cocoSsd.load({base:"lite_mobilenet_v2"});if(active){setModelReady(true);setStatus("準備完了。カメラを起動してください。");}}catch(e){if(active){setError("物体認識モデルを読み込めませんでした。通信環境を確認して再読み込みしてください。");setStatus("モデル読み込み失敗");}}})();return()=>{active=false;};},[]);
 
   const stopCamera=useCallback(()=>{
     if(rafRef.current)cancelAnimationFrame(rafRef.current);
+    if(ocrTimerRef.current)clearTimeout(ocrTimerRef.current);
+    ocrTimerRef.current=null;
+    if(ocrWorkerRef.current){ocrWorkerRef.current.terminate().catch(()=>{});ocrWorkerRef.current=null;}
+    ocrBusyRef.current=false;
     if(scanControlsRef.current){scanControlsRef.current.stop();scanControlsRef.current=null;}
     if(streamRef.current)streamRef.current.getTracks().forEach(t=>t.stop());
     streamRef.current=null;if(videoRef.current)videoRef.current.srcObject=null;
-    busyRef.current=false;setCameraOn(false);setDetections([]);setStatus("カメラ停止中");
+    busyRef.current=false;setCameraOn(false);setDetections([]);setOcrText("");setOcrStatus("停止中");setStatus("カメラ停止中");
   },[]);
 
   const runDetection=useCallback(async()=>{
@@ -53,7 +60,7 @@ export default function App() {
   },[]);
 
   const startCamera=useCallback(async()=>{
-    setError("");setBarcode("");setProduct(null);setLookupState("idle");lastBarcodeRef.current="";
+    setError("");setBarcode("");setProduct(null);setLookupState("idle");setOcrText("");setOcrStatus("OCRエンジンを準備中…");lastBarcodeRef.current="";
     if(!navigator.mediaDevices?.getUserMedia){setError("このブラウザではカメラを利用できません。HTTPS接続で開いてください。");return;}
     try{
       const stream=await navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:{ideal:"environment"},width:{ideal:1280},height:{ideal:720}}});
@@ -65,6 +72,32 @@ export default function App() {
       });
       if(streamRef.current)scanControlsRef.current=controls;else controls.stop();
       runDetection();
+      (async()=>{
+        try{
+          const worker=await createWorker("jpn+eng");
+          if(!streamRef.current){await worker.terminate();return;}
+          ocrWorkerRef.current=worker;
+          setOcrStatus("文字を読み取り中");
+          const scanText=async()=>{
+            if(!streamRef.current||!videoRef.current||!ocrWorkerRef.current)return;
+            if(ocrBusyRef.current){ocrTimerRef.current=setTimeout(scanText,1800);return;}
+            if(videoRef.current.readyState<2||!videoRef.current.videoWidth){ocrTimerRef.current=setTimeout(scanText,1800);return;}
+            ocrBusyRef.current=true;
+            try{
+              const source=videoRef.current, canvas=document.createElement("canvas");
+              const scale=Math.min(1,1000/source.videoWidth);
+              canvas.width=Math.round(source.videoWidth*scale);canvas.height=Math.round(source.videoHeight*scale);
+              canvas.getContext("2d",{willReadFrequently:true}).drawImage(source,0,0,canvas.width,canvas.height);
+              const result=await ocrWorkerRef.current.recognize(canvas);
+              const text=(result?.data?.text||"").split(/\\n+/).map(line=>line.trim()).filter(Boolean).slice(0,8).join(" / ");
+              if(text)setOcrText(text);
+              setOcrStatus(text?"ラベル・型番の文字を検出":"文字が見つかりません。商品ラベルを近づけてください");
+            }catch(e){setOcrStatus("OCR読み取り中にエラーが発生しました");}
+            finally{ocrBusyRef.current=false;if(streamRef.current)ocrTimerRef.current=setTimeout(scanText,3500);}
+          };
+          scanText();
+        }catch(e){setOcrStatus("OCRエンジンを読み込めませんでした。通信環境を確認してください");}
+      })();
     }catch(e){setError(`カメラまたはバーコードスキャナーを起動できませんでした: ${e?.message||"権限・対応状況を確認してください"}`);stopCamera();}
   },[handleBarcode,runDetection,stopCamera]);
 
@@ -81,6 +114,7 @@ export default function App() {
       <div className="barcodeCard"><div className="sectionLabel"><Barcode size={15}/> 1. バーコード</div><strong className="barcodeValue">{barcode||"バーコード待機中…"}</strong><small>JAN / EAN / UPC など</small></div>
       <div className="productCard"><div className="sectionLabel"><Search size={15}/> 2. 商品データベース</div>{lookupState==="loading"?<p>商品情報を検索中…</p>:product?<><strong className="productName">{product.name}</strong>{product.brand&&<span className="productBrand">{product.brand}</span>}<small>{product.source} · コード照合済み</small></>:lookupState==="notfound"?<p>コードは読み取れましたが、対応データベースに商品情報がありません。未登録の商品として扱います。</p>:<p>バーコードを読み取ると商品名を検索します。</p>}</div>
       <div className="shapeCard"><div className="sectionLabel"><PackageCheck size={15}/> 3. 実際の形・見た目</div>{recognized?detections.slice(0,4).map(d=><div className="shapeRow" key={d.id}><span>{d.name}</span><b>{Math.round(d.score*100)}%</b></div>):<p>カメラ内の形状を補助情報として検出します。</p>}{product&&<small className="supportNote">形状情報は商品名の補助確認用です。現時点では同一商品との一致を保証しません。</small>}</div>
+      <div className="ocrCard"><div className="sectionLabel"><ScanText size={15}/> 4. OCR・ラベル文字認識</div><span className="ocrStatus">{ocrStatus}</span><p>{ocrText||"商品名・メーカー名・型番・規格などの文字を探しています。ラベルをカメラに近づけてください。"}</p><small>OCRの文字は検索候補として使用します。読み取っただけでは商品を確定しません。</small></div>
       <div className="notice"><CircleHelp size={16}/><p><b>データ対応について</b><br/>UPCitemdb、Open Food Facts、Open Beauty Facts、Open Products Facts、Open Pet Food Facts、Google Booksを順番に照合します。データベースに登録がない商品は商品名を断定しません。GS1 Japanの業務用商品データベースは別途利用条件の確認が必要です。価格情報はまだ未接続です。</p></div>
     </aside></section>
     <footer><span>AI PRODUCT SCANNER</span><span>バーコード優先 · 商品データ照合 · 形状は補助</span></footer>
